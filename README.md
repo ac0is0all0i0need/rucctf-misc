@@ -1,37 +1,43 @@
 # CTF Misc 入门实验仓库
 
-- [第一课 · 编码、文件分析与 ZIP/RAR](labs/)
-- [第二课 · 隐写分析](lab02/)
+面向 CTF 零基础新生，配套两节 Misc 实操课。第一课练习识别编码和文件结构，第二课练习从图片、文本和音频中找隐藏信息。
 
-## 第一课 · 编码、文件分析与 ZIP/RAR
+## 课程入口
 
-第一课面向高校大一零基础新生，对应课程课件《Misc 第一节：编码、文件与 ZIP/RAR 进阶》（72 页），涵盖 **5 大模块、25 组实操实验、7 个可直接运行的 Python 3 脚本、1 个离线文件观察器**，以及 **CTF²（原 BUUCTF）在线平台进阶刷题清单**。
+| 课程 | 学习内容 | 学生材料 |
+| --- | --- | --- |
+| 第一课 · 编码与文件 | 基础编码、二维码、文件魔数、ZIP/RAR 文件结构 | [25 组实验](labs/) · [课后刷题清单](CTF2_PRACTICE_GUIDE.md) |
+| 第二课 · 隐写分析 | 元数据、文件尾、结构字段、像素位平面、GIF、零宽字符和音频 | [第二课目录](lab02/) · [练习单](lab02/练习单.md) · [公开附件](lab02/题目附件/) |
 
----
+在仓库首页选择 **Code → Download ZIP**。解压后，第一课打开 `labs/`，第二课打开 `lab02/`。两节课的离线观察器均可直接用浏览器打开。
 
 ## 目录结构
 
 ```text
-ctf-misc-lab01/
-├── README.md                    # 仓库说明与学习路线
-├── CTF2_PRACTICE_GUIDE.md       # CTF² (https://ctf2.dasctf.com) 课后在线刷题清单
-├── tools/
-│   └── 文件观察器.html           # 零安装离线十六进制 / 魔数 / Base64 查看器
-├── scripts/                     # 课程配套 Python 3 实用脚本（全部实测可运行）
-├── labs/                        # 学生实验区（仅含题面、附件与分级提示，不含 Flag 剧透）
-│   ├── 01_encoding_basics/
-│   ├── 02_encoding_extended/
-│   ├── 03_file_format_and_magic/
-│   ├── 04_zip_analysis_and_attacks/
-│   └── 05_rar_analysis_and_attacks/
-└── solutions/                   # 教师完整题解与 SHA-256 核验清单（发布学生仓前可单独拆分）
+rucctf-misc/
+├── README.md                # 课程入口和第一课实验地图
+├── CTF2_PRACTICE_GUIDE.md    # 第一课课后刷题清单
+├── labs/                    # 第一课题面、附件和分级提示
+├── scripts/                 # 第一课配套 Python 脚本
+├── tools/                   # 第一课离线文件观察器
+├── lab02/                   # 第二课学生材料
+│   ├── 练习单.md            # 题目与分级提示
+│   ├── 题目附件/            # 课堂例题与练习的公开附件
+│   └── 隐写观察器.html      # 第二课离线工具
+└── solutions/               # 第一课教师题解与 SHA-256 核验清单
 ```
 
----
+## 第二课 · 隐写分析
 
-## 实验地图（对应课件 5 大模块）
+先用[练习单](lab02/练习单.md)里的检查顺序分析文件，再做 P3（字节倒序）、P4（JPG 高度）和 P7（BMP 文件头）。`lab02/` 提供 11 个公开附件、隐写观察器、StegSolve 和两个 Python 脚本。练习需要的随书附件由课堂的完整学生练习包提供。工具和依赖见[第二课说明](lab02/README.md#工具)。
 
-### 模块 1 · 基础编码（课件 P03–P28）
+## 第一课 · 编码与文件
+
+第一课对应课程课件《Misc 第一节：编码、文件与 ZIP/RAR 进阶》，涵盖 5 大模块、25 组实操实验、7 个 Python 3 脚本和 1 个离线文件观察器。
+
+### 实验地图
+
+#### 模块 1 · 基础编码（课件 P03–P28）
 
 | 编号 | 实验目录 | 考点 | 来源 | 预估难度 |
 | --- | --- | --- | --- | --- |
@@ -41,7 +47,7 @@ ctf-misc-lab01/
 | 1-4 | [labs/01_encoding_basics/04_checkin_buuctf](labs/01_encoding_basics/04_checkin_buuctf) | Base64 + ROT47 | BUUCTF / CTF² (`[GXYCTF2019]CheckIn`) | 入门 |
 | 1-5 | [labs/01_encoding_basics/05_easyencode_cyberchef](labs/01_encoding_basics/05_easyencode_cyberchef) | 多层编码（Base64 + Gzip + Base32 + ROT13） | 《CTF那些事儿》1-1 | 简单 |
 
-### 模块 2 · 编码扩展（课件 P29–P44）
+#### 模块 2 · 编码扩展（课件 P29–P44）
 
 | 编号 | 实验目录 | 考点 | 来源 | 预估难度 |
 | --- | --- | --- | --- | --- |
@@ -51,7 +57,7 @@ ctf-misc-lab01/
 | 2-4 | [labs/02_encoding_extended/04_qr_datauri_buuctf](labs/02_encoding_extended/04_qr_datauri_buuctf) | 错后缀文本 + Data URI Base64 转 PNG 二维码 | BUUCTF / CTF² (`N种方法解决`) | 入门 |
 | 2-5 | [labs/02_encoding_extended/05_jsfuck_and_ook](labs/02_encoding_extended/05_jsfuck_and_ook) | JSFuck / Ook! / Short Ook! / Brainfuck | 《CTF那些事儿》1-1 / 2019 广东省强网杯 | 简单 |
 
-### 模块 3 · 文件格式与魔数（课件 P45–P48、P53）
+#### 模块 3 · 文件格式与魔数（课件 P45–P48、P53）
 
 | 编号 | 实验目录 | 考点 | 来源 | 预估难度 |
 | --- | --- | --- | --- | --- |
@@ -61,7 +67,7 @@ ctf-misc-lab01/
 | 3-4 | [labs/03_file_format_and_magic/04_glory_garden_picoctf](labs/03_file_format_and_magic/04_glory_garden_picoctf) | 大图尾部可打印字符串检索 | picoCTF 2019 (`Glory of the Garden`) | 入门 |
 | 3-5 | [labs/03_file_format_and_magic/05_helloctf_bin](labs/03_file_format_and_magic/05_helloctf_bin) | 无后缀 ZIP 魔数与结构拆解 | 课程样本 (`helloctf.bin`，P53) | 入门 |
 
-### 模块 4 · ZIP 压缩包分析与攻击（课件 P49–P62）
+#### 模块 4 · ZIP 压缩包分析与攻击（课件 P49–P62）
 
 | 编号 | 实验目录 | 考点 | 来源 | 预估难度 |
 | --- | --- | --- | --- | --- |
@@ -73,7 +79,7 @@ ctf-misc-lab01/
 | 4-6 | [labs/04_zip_analysis_and_attacks/06_plaintext_archpr_tetris](labs/04_zip_analysis_and_attacks/06_plaintext_archpr_tetris) | `ZipCrypto Deflate` 已知完整文件攻击（ARCHPR / bkcrack） | 《CTF那些事儿》1-5（P62 案例 A） | 中等 |
 | 4-7 | [labs/04_zip_analysis_and_attacks/07_plaintext_bkcrack_store](labs/04_zip_analysis_and_attacks/07_plaintext_bkcrack_store) | `ZipCrypto Store` PNG 头 / DOCX 头尾部分明文攻击（bkcrack） | 课程自制实操样本（对应 P62 案例 B） | 中等 |
 
-### 模块 5 · RAR 压缩包分析与攻击（课件 P63–P71）
+#### 模块 5 · RAR 压缩包分析与攻击（课件 P63–P71）
 
 | 编号 | 实验目录 | 考点 | 来源 | 预估难度 |
 | --- | --- | --- | --- | --- |
@@ -83,7 +89,7 @@ ctf-misc-lab01/
 
 ---
 
-## 环境与工具准备
+### 环境与工具准备
 
 - **零安装即可开始（模块 1–3）**：
   - 浏览器打开 [tools/文件观察器.html](tools/文件观察器.html)（离线查看十六进制、魔数与文本）
@@ -98,7 +104,7 @@ ctf-misc-lab01/
 
 ---
 
-## 教师推送到 GitHub 的建议
+### 第一课材料分发说明
 
 1. **版权与仓库可见性**：
    - 本仓库包含部分来自《CTF那些事儿》随书配套资源的例题附件（已在各题 `README.md` 与 `solutions/VERIFICATION_MANIFEST.json` 中明确标注）。若直接原样推送至 GitHub，建议设为 **Private（私有仓库）** 供校内社团/班级学员克隆练习；若需公开仓库，请先移除标注为教材随书附件的目录，仅保留开源赛题（picoCTF / BUUCTF / XCTF）与课程自制实操样本。
