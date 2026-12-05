@@ -1,0 +1,679 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>隐写观察器 · Misc 第二课</title>
+<style>
+  :root { --red:#9A2D3C; --blue:#345676; --green:#24674C; --purple:#704678; --ink:#222228; --muted:#5d6273;
+          --line:#d0d5dd; --soft:#f4f6f9; --tred:#f7e5e8; --tblue:#e5eef9; --tgreen:#e0f0e7; --tgold:#fff3c4; }
+  * { box-sizing: border-box; }
+  body { margin:0; font:15px/1.6 "Microsoft YaHei","PingFang SC",system-ui,sans-serif; color:var(--ink); background:#fff; }
+  header { padding:18px 28px 10px; border-bottom:1px solid var(--line); }
+  h1 { margin:0; font-size:24px; color:var(--red); }
+  header p { margin:4px 0 0; color:var(--muted); font-size:13px; }
+  main { padding:16px 28px 40px; max-width:1200px; }
+  #drop { border:2px dashed var(--line); border-radius:8px; padding:18px; text-align:center; background:var(--soft); }
+  #drop.over { border-color:var(--blue); background:var(--tblue); }
+  #summary { margin:12px 0; }
+  nav { display:flex; gap:6px; margin:14px 0 0; border-bottom:2px solid var(--line); }
+  nav button { border:0; background:none; padding:8px 16px; font:inherit; cursor:pointer; color:var(--muted); border-bottom:3px solid transparent; margin-bottom:-2px; }
+  nav button.on { color:var(--red); border-bottom-color:var(--red); font-weight:bold; }
+  .tab { display:none; padding-top:14px; }
+  .tab.on { display:block; }
+  .box { border:1px solid var(--line); border-radius:6px; padding:12px 14px; margin:10px 0; }
+  .box h3 { margin:0 0 8px; font-size:16px; color:var(--blue); }
+  .ok { color:var(--green); font-weight:bold; } .bad { color:var(--red); font-weight:bold; }
+  .note { color:var(--muted); font-size:13px; }
+  pre, .mono { font-family:Consolas,"Courier New",monospace; font-size:13px; }
+  pre { background:var(--soft); border:1px solid var(--line); border-radius:4px; padding:8px 10px; overflow:auto; max-height:360px; margin:6px 0; white-space:pre; }
+  table { border-collapse:collapse; font-size:13px; }
+  th, td { border:1px solid var(--line); padding:3px 8px; text-align:left; }
+  th { background:var(--blue); color:#fff; font-weight:normal; }
+  button.act, label.act { font:inherit; font-size:13px; padding:4px 12px; margin:2px 4px 2px 0; border:1px solid var(--blue); background:var(--tblue); color:var(--blue); border-radius:4px; cursor:pointer; }
+  button.act:hover { background:#d4e3f5; }
+  input[type=text], input[type=number], select { font:inherit; font-size:13px; padding:3px 6px; border:1px solid var(--line); border-radius:4px; }
+  canvas { image-rendering:pixelated; border:1px solid var(--line); max-width:100%; background:repeating-conic-gradient(#eee 0 25%,#fff 0 50%) 0 0/16px 16px; }
+  .grid { display:grid; grid-template-columns:repeat(8, auto); gap:2px 10px; align-items:center; font-size:13px; }
+  .grid b { color:var(--blue); }
+  .hit { background:var(--tgold); }
+  .row { display:flex; flex-wrap:wrap; gap:8px; align-items:center; margin:6px 0; }
+  .scroll { max-height:340px; overflow:auto; }
+</style>
+</head>
+<body>
+<header>
+  <h1>隐写观察器</h1>
+  <p>Misc 第二课配套 · 离线网页 · 文件只在本机浏览器里处理，不联网、不上传</p>
+</header>
+<main>
+  <div id="drop">把文件拖到这里，或 <input type="file" id="file"></div>
+  <div id="summary" class="note">还没有载入文件。</div>
+  <nav id="tabs">
+    <button data-t="file" class="on">① 文件检查</button>
+    <button data-t="png">② PNG 结构</button>
+    <button data-t="lsb">③ 位平面与 LSB</button>
+    <button data-t="gif">④ GIF</button>
+    <button data-t="draw">⑤ 数字画图</button>
+    <button data-t="comb">⑥ 双图运算</button>
+  </nav>
+
+  <section class="tab on" id="t-file">
+    <div class="box"><h3>开头与结尾</h3><div id="f-headtail" class="note">载入文件后显示。</div></div>
+    <div class="box"><h3>内嵌文件签名扫描</h3><div id="f-sigs" class="note">载入文件后显示。</div></div>
+    <div class="box"><h3>搜索文本</h3>
+      <div class="row"><input type="text" id="q" value="flag" size="24">
+        <button class="act" id="qgo">搜索</button>
+        <span class="note">常用：</span>
+        <button class="act qk">flag</button><button class="act qk">ctf</button><button class="act qk">Zmxh</button><button class="act qk">cGljb</button><button class="act qk">Rar!</button><button class="act qk">PK</button>
+        <label><input type="checkbox" id="qcase"> 区分大小写</label></div>
+      <pre id="qres">（结果）</pre></div>
+    <div class="box"><h3>十六进制查看</h3>
+      <div class="row">起始偏移（十六进制）<input type="text" id="hoff" value="0" size="10">
+        <button class="act" id="hgo">查看</button><button class="act" id="hend">跳到末尾</button>
+        <button class="act" id="strbtn">列出可打印字符串（strings）</button> 最短 <input type="number" id="strmin" value="6" min="3" max="40" style="width:56px"></div>
+      <pre id="hex">（载入文件后显示）</pre></div>
+  </section>
+
+  <section class="tab" id="t-png">
+    <div class="box"><h3>数据块列表与 CRC 校验</h3><div id="p-chunks" class="note">载入 PNG 文件后显示。</div></div>
+    <div class="box"><h3>宽高检查</h3><div id="p-ihdr" class="note">载入 PNG 文件后显示。</div>
+      <div class="row" id="p-manual" style="display:none">手动改成：宽 <input type="number" id="pw" style="width:90px"> 高 <input type="number" id="ph" style="width:90px">
+        <button class="act" id="pprev">预览</button><button class="act" id="pdl">下载修改后的 PNG（同时重算 CRC）</button></div>
+      <canvas id="pcanvas" style="display:none"></canvas></div>
+  </section>
+
+  <section class="tab" id="t-lsb">
+    <div class="box"><h3>位平面浏览</h3>
+      <div class="note" id="l-src">载入图片后显示。PNG 用内置解码器（CRC 错误也能读）；其他格式交给浏览器解码。</div>
+      <div class="row"><button class="act" id="lprev">&lt; 上一个</button><button class="act" id="lnext">下一个 &gt;</button>
+        通道 <select id="lch"><option>原图</option><option>R</option><option>G</option><option>B</option><option>A</option></select>
+        位 <select id="lbit"><option>7</option><option>6</option><option>5</option><option>4</option><option>3</option><option>2</option><option>1</option><option selected>0</option></select>
+        放大 <select id="lzoom"><option>1</option><option>2</option><option>3</option><option>4</option></select>
+        <b id="lname"></b></div>
+      <canvas id="lcanvas"></canvas></div>
+    <div class="box"><h3>按位提取数据（相当于 StegSolve 的 Data Extract）</h3>
+      <div class="grid" id="lgrid"></div>
+      <div class="row">提取顺序 <select id="lorder"><option value="row">按行 Row</option><option value="col">按列 Column</option></select>
+        同一通道多位时 <select id="lbitorder"><option value="msb">高位在前 MSB First</option><option value="lsb">低位在前 LSB First</option></select>
+        通道顺序 <select id="lplane"><option>RGBA</option><option>RGB</option><option>RBG</option><option>GRB</option><option>GBR</option><option>BRG</option><option>BGR</option><option>ABGR</option></select>
+        <button class="act" id="lgo">提取并预览</button><button class="act" id="ldl">下载为 .bin</button></div>
+      <pre id="lout">（结果）</pre>
+      <div class="row"><button class="act" id="lauto">批量试常见组合（最低位 / 次低位，按行按列，各种通道）</button></div>
+      <div id="lauto-out" class="scroll"></div></div>
+  </section>
+
+  <section class="tab" id="t-gif">
+    <div class="box"><h3>GIF 概况</h3><div id="g-info" class="note">载入 GIF 文件后显示。缺少文件头时会自动补上再解析。</div></div>
+    <div class="box"><h3>逐帧查看</h3>
+      <div class="row"><button class="act" id="gprev">&lt; 上一帧</button><button class="act" id="gnext">下一帧 &gt;</button>
+        第 <input type="number" id="gidx" value="1" min="1" style="width:70px"> 帧 <span id="gdelay" class="note"></span>
+        放大 <select id="gzoom"><option>1</option><option>2</option><option>4</option><option>8</option></select></div>
+      <canvas id="gcanvas"></canvas></div>
+    <div class="box"><h3>拼帧</h3>
+      <div class="row"><button class="act" id="gh">所有帧从左到右拼接</button><button class="act" id="gv">所有帧从上到下拼接</button><button class="act" id="gdlm">下载拼接结果</button></div>
+      <canvas id="gmont" style="display:none"></canvas><div id="gmont-note" class="note"></div></div>
+    <div class="box"><h3>帧延时</h3>
+      <div id="g-delays" class="note">载入 GIF 后显示。</div>
+      <div class="row">把延时 <select id="gone"></select> 当作 1，<select id="gzero"></select> 当作 0；其他延时的帧跳过
+        <button class="act" id="gbits">转成二进制并解码</button></div>
+      <pre id="gbitout">（结果）</pre></div>
+  </section>
+
+  <section class="tab" id="t-draw">
+    <div class="box"><h3>数据来源</h3>
+      <div class="note">题目只给一串 0/1、每行一个 RGB、或者一堆坐标时，在这里把数字画回图片。可以用上方载入的 txt 文件，也可以直接粘贴。</div>
+      <div class="row"><button class="act" id="dfile">读取上方载入的文件</button><span class="note">或者粘贴到下面，再点“识别格式”</span></div>
+      <textarea id="dtext" rows="4" style="width:100%;font-family:Consolas,monospace;font-size:13px"></textarea>
+      <div class="row"><button class="act" id="dparse">识别格式</button></div>
+      <div id="dinfo" class="note">（识别结果）</div></div>
+    <div class="box"><h3>画图</h3>
+      <div class="row">宽 <input type="number" id="dw" min="1" style="width:90px"> 高 <b id="dh" class="mono">?</b>
+        填色顺序 <select id="dorder"><option value="row">按行（先填满第一行）</option><option value="col">按列（先填满第一列）</option></select>
+        <span id="dbitopt">1 画成 <select id="done"><option value="black">黑</option><option value="white">白</option></select></span>
+        放大 <select id="dzoom"><option>1</option><option>2</option><option selected>4</option><option>8</option></select>
+        <button class="act" id="ddraw">画</button><button class="act" id="ddl">下载 PNG</button></div>
+      <div class="row" id="dfac"></div>
+      <canvas id="dcanvas"></canvas><div id="dnote" class="note"></div></div>
+  </section>
+
+  <section class="tab" id="t-comb">
+    <div class="box"><h3>两张图</h3>
+      <div class="note">两张几乎一样的图做减法或异或，不同的地方就会显出来（对应 StegSolve 的 Analyse → Image Combiner）。</div>
+      <div class="row">图 A <input type="file" id="ca"> 图 B <input type="file" id="cb"></div>
+      <div class="row"><button class="act" id="csplit">文件尾里还接着一张图：把上方载入的文件拆成 A 和 B</button></div>
+      <div id="cinfo" class="note">（还没有选择图片）</div></div>
+    <div class="box"><h3>运算结果</h3>
+      <div class="row">运算 <select id="cop"><option value="sub">SUB：A − B</option><option value="subr">SUB：B − A</option><option value="xor">XOR 异或</option><option value="absdiff">|A − B| 差的绝对值</option><option value="add">ADD 相加</option><option value="and">AND</option><option value="or">OR</option></select>
+        显示 <select id="cview"><option value="rgb">RGB</option><option value="r">只看 R</option><option value="g">只看 G</option><option value="b">只看 B</option><option value="thr">任一通道大于阈值的像素标黑</option></select>
+        阈值 <input type="number" id="cthr" value="50" min="0" max="255" style="width:64px">
+        放大 <select id="czoom"><option>1</option><option>2</option></select>
+        <button class="act" id="cgo">计算</button><button class="act" id="cdl">下载结果 PNG</button></div>
+      <canvas id="ccanvas"></canvas><div id="cnote" class="note"></div></div>
+  </section>
+</main>
+
+<script>
+"use strict";
+const $ = (id) => document.getElementById(id);
+let FILE = null;          // {name, bytes}
+let IMG = null;           // {w, h, px: Uint8ClampedArray RGBA, source}
+let GIF = null;           // parsed gif
+let LASTBIN = null;
+
+// ---------- helpers
+const hx = (n, w = 2) => n.toString(16).toUpperCase().padStart(w, "0");
+const be32 = (b, o) => ((b[o] << 24) | (b[o + 1] << 16) | (b[o + 2] << 8) | b[o + 3]) >>> 0;
+const le16 = (b, o) => b[o] | (b[o + 1] << 8);
+const le32 = (b, o) => (b[o] | (b[o + 1] << 8) | (b[o + 2] << 16) | (b[o + 3] << 24)) >>> 0;
+const esc = (s) => s.replace(/[&<>]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;" }[c]));
+const CRC_T = (() => { const t = new Uint32Array(256); for (let n = 0; n < 256; n++) { let c = n; for (let k = 0; k < 8; k++) c = c & 1 ? 0xEDB88320 ^ (c >>> 1) : c >>> 1; t[n] = c >>> 0; } return t; })();
+function crc32(b, s = 0, e = b.length) { let c = 0xFFFFFFFF; for (let i = s; i < e; i++) c = CRC_T[(c ^ b[i]) & 0xFF] ^ (c >>> 8); return (c ^ 0xFFFFFFFF) >>> 0; }
+function dump(b, start, len) {
+  const out = []; start = Math.max(0, start - (start % 16)); const end = Math.min(b.length, start + len);
+  for (let a = start; a < end; a += 16) {
+    let h = "", t = "";
+    for (let i = 0; i < 16; i++) { const p = a + i; if (p < end) { h += hx(b[p]) + " "; t += b[p] >= 32 && b[p] < 127 ? String.fromCharCode(b[p]) : "."; } else h += "   "; }
+    out.push(hx(a, 8) + "h: " + h + " " + t);
+  }
+  return out.join("\n");
+}
+function download(bytes, name) { const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([bytes])); a.download = name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5000); }
+function findAll(b, sig, limit = 200) { const r = []; outer: for (let i = 0; i <= b.length - sig.length && r.length < limit; i++) { for (let k = 0; k < sig.length; k++) if (b[i + k] !== sig[k]) continue outer; r.push(i); } return r; }
+const bytesOf = (s) => Array.from(s, (c) => c.charCodeAt(0));
+
+const SIGS = [
+  ["PNG 图片", [0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A]],
+  ["JPG 图片", [0xFF, 0xD8, 0xFF]],
+  ["GIF 图片", bytesOf("GIF89a")], ["GIF 图片", bytesOf("GIF87a")],
+  ["ZIP 本地文件头", [0x50, 0x4B, 0x03, 0x04]], ["ZIP 目录结束 EOCD", [0x50, 0x4B, 0x05, 0x06]],
+  ["RAR4 压缩包", [0x52, 0x61, 0x72, 0x21, 0x1A, 0x07, 0x00]], ["RAR5 压缩包", [0x52, 0x61, 0x72, 0x21, 0x1A, 0x07, 0x01, 0x00]],
+  ["7z 压缩包", [0x37, 0x7A, 0xBC, 0xAF, 0x27, 0x1C]], ["PDF 文档", bytesOf("%PDF-")],
+  ["ELF 程序", [0x7F, 0x45, 0x4C, 0x46]], ["WAV 音频(RIFF)", bytesOf("RIFF")], ["MP3 (ID3)", bytesOf("ID3")],
+];
+function magicAt0(b) {
+  for (const [n, s] of SIGS) if (s.every((v, i) => b[i] === v)) return n;
+  if (b[0] === 0x42 && b[1] === 0x4D) return "BMP 图片";
+  return null;
+}
+
+// ---------- format end detection
+function pngChunks(b) {
+  const list = []; let p = 8;
+  while (p + 12 <= b.length) {
+    const len = be32(b, p), type = String.fromCharCode(b[p + 4], b[p + 5], b[p + 6], b[p + 7]);
+    if (!/^[A-Za-z]{4}$/.test(type) || p + 12 + len > b.length) { list.push({ off: p, broken: true }); break; }
+    const stored = be32(b, p + 8 + len), calc = crc32(b, p + 4, p + 8 + len);
+    list.push({ off: p, len, type, stored, calc });
+    p += 12 + len;
+    if (type === "IEND") break;
+  }
+  return { list, end: p };
+}
+function jpgEnd(b) {
+  let p = 2;
+  while (p + 4 <= b.length) {
+    if (b[p] !== 0xFF) { p++; continue; }
+    const m = b[p + 1];
+    if (m === 0xD9) return p + 2;
+    if (m === 0xD8 || (m >= 0xD0 && m <= 0xD7) || m === 0x01 || m === 0xFF) { p += (m === 0xFF ? 1 : 2); continue; }
+    const len = (b[p + 2] << 8) | b[p + 3];
+    if (m === 0xDA) { // scan data: skip to next real marker
+      p += 2 + len;
+      while (p + 1 < b.length && !(b[p] === 0xFF && b[p + 1] !== 0x00 && !(b[p + 1] >= 0xD0 && b[p + 1] <= 0xD7))) p++;
+      continue;
+    }
+    p += 2 + len;
+  }
+  return null;
+}
+function jpgSize(b) {
+  let p = 2;
+  while (p + 9 < b.length) {
+    if (b[p] !== 0xFF) return null;
+    const m = b[p + 1], len = (b[p + 2] << 8) | b[p + 3];
+    if (m >= 0xC0 && m <= 0xC2) return { off: p, h: (b[p + 5] << 8) | b[p + 6], w: (b[p + 7] << 8) | b[p + 8] };
+    if (m === 0xDA) return null;
+    p += 2 + len;
+  }
+  return null;
+}
+function zipEnd(b) { const e = findAll(b, [0x50, 0x4B, 0x05, 0x06], 1000); if (!e.length) return null; const p = e[e.length - 1]; return p + 22 + le16(b, p + 20); }
+
+// ---------- file tab
+function analyzeFile() {
+  const b = FILE.bytes; const kind = magicAt0(b);
+  let html = `<div>开头 16 字节：<span class="mono">${esc(dump(b, 0, 16).slice(11))}</span></div>`;
+  html += `<div>按魔数判断：<b>${kind ? kind : "没认出来（看看是不是缺了文件头）"}</b>　后缀：<span class="mono">${esc(FILE.name.includes(".") ? FILE.name.split(".").pop() : "（无）")}</span></div>`;
+  let end = null, what = "";
+  if (kind === "PNG 图片") { end = pngChunks(b).end; what = "IEND 块结束"; }
+  else if (kind === "JPG 图片") { end = jpgEnd(b); what = "FF D9 结束标记"; const s = jpgSize(b); if (s) html += `<div>SOF 段（偏移 0x${hx(s.off, 4)}）：宽 ${s.w}，高 ${s.h}</div>`; }
+  else if (kind && kind.startsWith("GIF")) { try { end = parseGif(b).end; what = "3B 结束符"; } catch (e) { } }
+  else if (kind && kind.startsWith("ZIP")) { end = zipEnd(b); what = "EOCD 及注释结束"; }
+  else if (kind === "BMP 图片") { end = le32(b, 2); what = "文件头里写的大小"; html += `<div>BMP：像素数据偏移 ${le32(b, 10)}，信息头大小 ${le32(b, 14)}，宽 ${le32(b, 18) | 0}，高 ${le32(b, 22) | 0}</div>`; }
+  if (end !== null) {
+    const extra = b.length - end;
+    html += `<div>${what}位于偏移 0x${hx(end, 6)}，文件总长 ${b.length} 字节 → ` + (extra > 0 ? `<span class="bad">后面还多出 ${extra} 字节</span> <button class="act" id="dltail">下载多出来的部分</button>` : extra < 0 ? `<span class="bad">文件比结构描述的短 ${-extra} 字节（可能被截断）</span>` : `<span class="ok">后面没有多余数据</span>`) + "</div>";
+    if (extra > 0) html += `<pre>${esc(dump(b, end, 64))}</pre>`;
+  }
+  $("f-headtail").innerHTML = html;
+  if ($("dltail")) $("dltail").onclick = () => download(b.slice(end), FILE.name + ".tail.bin");
+  // signature scan
+  const rows = [];
+  for (const [n, s] of SIGS) for (const off of findAll(b, s, 50)) if (off > 0) rows.push([off, n]);
+  rows.sort((a, c) => a[0] - c[0]);
+  $("f-sigs").innerHTML = rows.length ? `<div class="scroll"><table><tr><th>偏移</th><th>签名</th><th></th></tr>${rows.slice(0, 120).map(([o, n]) => `<tr><td class="mono">0x${hx(o, 6)}</td><td>${n}</td><td><button class="act cut" data-o="${o}">从这里切到末尾并下载</button></td></tr>`).join("")}</table></div><div class="note">注意：JPG 里的 EXIF 缩略图、PNG 的压缩数据也可能碰巧出现这些字节，切出来后用对应软件打开验证。</div>` : "除了开头，没有找到其他已知文件头。";
+  document.querySelectorAll(".cut").forEach((x) => (x.onclick = () => download(b.slice(+x.dataset.o), FILE.name + ".@0x" + hx(+x.dataset.o, 6) + ".bin")));
+  showHex(0);
+}
+function showHex(off) { $("hex").textContent = dump(FILE.bytes, off, 512); $("hoff").value = hx(Math.max(0, off - (off % 16)), 1); }
+function search() {
+  if (!FILE) return; const q = $("q").value; if (!q) return;
+  const cs = $("qcase").checked, b = FILE.bytes, n = q.length, out = [];
+  const needle = bytesOf(cs ? q : q.toLowerCase());
+  for (let i = 0; i <= b.length - n && out.length < 100; i++) {
+    let ok = true;
+    for (let k = 0; k < n; k++) { let c = b[i + k]; if (!cs && c >= 65 && c <= 90) c += 32; if (c !== needle[k]) { ok = false; break; } }
+    if (ok) { let s = ""; for (let k = Math.max(0, i - 16); k < Math.min(b.length, i + n + 48); k++) s += b[k] >= 32 && b[k] < 127 ? String.fromCharCode(b[k]) : "."; out.push(`0x${hx(i, 6)}  ${s}`); }
+  }
+  $("qres").textContent = out.length ? out.join("\n") : "没有找到。";
+}
+function strings() {
+  const b = FILE.bytes, min = +$("strmin").value || 6, out = []; let s = "", st = 0;
+  for (let i = 0; i <= b.length && out.length < 3000; i++) {
+    const c = b[i];
+    if (i < b.length && c >= 32 && c < 127) { if (!s) st = i; s += String.fromCharCode(c); }
+    else { if (s.length >= min) out.push(`0x${hx(st, 6)}  ${s}`); s = ""; }
+  }
+  $("hex").textContent = out.join("\n") || "没有足够长的可打印字符串。";
+}
+
+// ---------- PNG tab + decoder
+async function inflate(u8) {
+  const rd = new Blob([u8]).stream().pipeThrough(new DecompressionStream("deflate")).getReader();
+  const parts = []; let total = 0;
+  try { for (;;) { const { done, value } = await rd.read(); if (done) break; parts.push(value); total += value.length; } } catch (e) { /* truncated stream: keep what we have */ }
+  const out = new Uint8Array(total); let p = 0; for (const x of parts) { out.set(x, p); p += x.length; } return out;
+}
+async function decodePNG(b, W, H) {
+  const { list } = pngChunks(b); const ih = list[0];
+  const w = W || be32(b, 16), h = H || be32(b, 20), depth = b[24], ct = b[25], inter = b[28];
+  if (inter) throw new Error("暂不支持隔行（Adam7）PNG");
+  const ch = { 0: 1, 2: 3, 3: 1, 4: 2, 6: 4 }[ct]; if (!ch) throw new Error("未知颜色类型 " + ct);
+  let pal = null, trns = null; const idat = [];
+  for (const c of list) { if (c.broken) break; const d = b.subarray(c.off + 8, c.off + 8 + c.len); if (c.type === "IDAT") idat.push(d); else if (c.type === "PLTE") pal = d; else if (c.type === "tRNS") trns = d; }
+  const z = new Uint8Array(idat.reduce((s, x) => s + x.length, 0)); let q = 0; for (const x of idat) { z.set(x, q); q += x.length; }
+  const raw = await inflate(z);
+  const bpp = Math.max(1, (ch * depth) >> 3), stride = Math.ceil((w * ch * depth) / 8);
+  const px = new Uint8ClampedArray(w * h * 4).fill(128); let prev = new Uint8Array(stride), rowsOk = 0;
+  for (let y = 0; y < h; y++) {
+    const base = y * (stride + 1); if (base + stride + 1 > raw.length) break;
+    const f = raw[base], cur = raw.slice(base + 1, base + 1 + stride);
+    for (let i = 0; i < stride; i++) {
+      const a = i >= bpp ? cur[i - bpp] : 0, u = prev[i], c = i >= bpp ? prev[i - bpp] : 0; let v = cur[i];
+      if (f === 1) v += a; else if (f === 2) v += u; else if (f === 3) v += (a + u) >> 1;
+      else if (f === 4) { const p = a + u - c, pa = Math.abs(p - a), pb = Math.abs(p - u), pc = Math.abs(p - c); v += pa <= pb && pa <= pc ? a : pb <= pc ? u : c; }
+      cur[i] = v & 255;
+    }
+    for (let x = 0; x < w; x++) {
+      const o = (y * w + x) * 4; let s;
+      const sample = (k) => { if (depth === 8) return cur[x * ch + k]; if (depth === 16) return cur[(x * ch + k) * 2]; const bit = (x * ch + k) * depth; const v = (cur[bit >> 3] >> (8 - depth - (bit & 7))) & ((1 << depth) - 1); return ct === 3 ? v : Math.round((v * 255) / ((1 << depth) - 1)); };
+      if (ct === 2 || ct === 6) { px[o] = sample(0); px[o + 1] = sample(1); px[o + 2] = sample(2); px[o + 3] = ct === 6 ? sample(3) : 255; }
+      else if (ct === 0 || ct === 4) { s = sample(0); px[o] = px[o + 1] = px[o + 2] = s; px[o + 3] = ct === 4 ? sample(1) : 255; }
+      else { s = sample(0); px[o] = pal ? pal[s * 3] : s; px[o + 1] = pal ? pal[s * 3 + 1] : s; px[o + 2] = pal ? pal[s * 3 + 2] : s; px[o + 3] = trns && s < trns.length ? trns[s] : 255; }
+    }
+    prev = cur; rowsOk++;
+  }
+  return { w, h, px, rowsOk };
+}
+function bruteIHDR(b, stored) {
+  const t = b.slice(12, 29); const set = (w, h) => { t[4] = w >>> 24; t[5] = (w >> 16) & 255; t[6] = (w >> 8) & 255; t[7] = w & 255; t[8] = h >>> 24; t[9] = (h >> 16) & 255; t[10] = (h >> 8) & 255; t[11] = h & 255; };
+  const W = be32(b, 16), H = be32(b, 20);
+  for (let h = 1; h <= 20000; h++) { set(W, h); if (crc32(t) === stored) return [W, h]; }
+  for (let w = 1; w <= 20000; w++) { set(w, H); if (crc32(t) === stored) return [w, H]; }
+  for (let w = 1; w <= 3000; w++) for (let h = 1; h <= 3000; h++) { set(w, h); if (crc32(t) === stored) return [w, h]; }
+  return null;
+}
+function patchedPNG(b, w, h) {
+  const o = b.slice(); const put = (p, v) => { o[p] = v >>> 24; o[p + 1] = (v >> 16) & 255; o[p + 2] = (v >> 8) & 255; o[p + 3] = v & 255; };
+  put(16, w); put(20, h); put(29, crc32(o, 12, 29)); return o;
+}
+function analyzePNG() {
+  const b = FILE.bytes;
+  if (magicAt0(b) !== "PNG 图片") { $("p-chunks").textContent = "当前文件不是 PNG（开头不是 89 50 4E 47 0D 0A 1A 0A）。如果是缺了文件头，先用 010 补上再载入。"; $("p-ihdr").textContent = ""; $("p-manual").style.display = "none"; return; }
+  const { list, end } = pngChunks(b);
+  $("p-chunks").innerHTML = `<div class="scroll"><table><tr><th>偏移</th><th>类型</th><th>长度</th><th>存着的 CRC</th><th>算出的 CRC</th><th>校验</th></tr>${list.map((c) => c.broken ? `<tr><td class="mono">0x${hx(c.off, 6)}</td><td colspan="5" class="bad">从这里开始结构损坏</td></tr>` : `<tr><td class="mono">0x${hx(c.off, 6)}</td><td class="mono">${c.type}</td><td>${c.len}</td><td class="mono">${hx(c.stored, 8)}</td><td class="mono">${hx(c.calc, 8)}</td><td>${c.stored === c.calc ? '<span class="ok">一致</span>' : '<span class="bad">不一致</span>'}</td></tr>`).join("")}</table></div>` + (end < b.length ? `<div class="bad">IEND 之后还有 ${b.length - end} 字节（到“文件检查”页查看）</div>` : "");
+  const ih = list[0], W = be32(b, 16), H = be32(b, 20);
+  let html = `<div>IHDR：宽 <b>${W}</b>（字节 <span class="mono">${hx(b[16])} ${hx(b[17])} ${hx(b[18])} ${hx(b[19])}</span>），高 <b>${H}</b>（字节 <span class="mono">${hx(b[20])} ${hx(b[21])} ${hx(b[22])} ${hx(b[23])}</span>），位深 ${b[24]}，颜色类型 ${b[25]}，隔行 ${b[28]}</div>`;
+  if (ih && ih.type === "IHDR" && ih.stored !== ih.calc) {
+    html += `<div class="bad">IHDR 的 CRC 对不上：宽高很可能被改过。</div>`;
+    const r = bruteIHDR(b, ih.stored);
+    html += r ? `<div>按存着的 CRC 反推：原始尺寸应为 <b class="ok">宽 ${r[0]}，高 ${r[1]}</b>（高度字节 <span class="mono">${hx(r[1], 8).match(/../g).join(" ")}</span>）　<button class="act" id="pfix">下载修好的 PNG</button></div>` : `<div class="note">在宽高 20000 以内没找到匹配的值，可能 CRC 也被改了。</div>`;
+    $("p-ihdr").innerHTML = html; if (r) $("pfix").onclick = () => download(patchedPNG(b, r[0], r[1]), FILE.name.replace(/\.png$/i, "") + "_fixed.png");
+    $("pw").value = r ? r[0] : W; $("ph").value = r ? r[1] : H;
+  } else { html += `<div class="ok">IHDR 的 CRC 一致。</div><div class="note">CRC 一致不代表没被改过（出题人也可能重算了 CRC），可以手动把高度改大看看。</div>`; $("p-ihdr").innerHTML = html; $("pw").value = W; $("ph").value = H; }
+  $("p-manual").style.display = "flex";
+}
+async function previewPNG() {
+  const w = +$("pw").value, h = +$("ph").value; const cv = $("pcanvas");
+  try { const im = await decodePNG(FILE.bytes, w, h); cv.width = im.w; cv.height = im.h; cv.getContext("2d").putImageData(new ImageData(im.px, im.w, im.h), 0, 0); cv.style.display = "block"; }
+  catch (e) { alert("预览失败：" + e.message); }
+}
+
+// ---------- image loading for LSB
+async function loadImage() {
+  if (IMG && IMG.name === FILE.name && IMG.len === FILE.bytes.length) return IMG;
+  const b = FILE.bytes; const kind = magicAt0(b); let im;
+  if (kind === "PNG 图片") {
+    let w = be32(b, 16), h = be32(b, 20); const ih = pngChunks(b).list[0]; let note = "内置 PNG 解码器";
+    if (ih && ih.stored !== ih.calc) { const r = bruteIHDR(b, ih.stored); if (r) { [w, h] = r; note += `；IHDR 的 CRC 不对，已按反推出的 ${w}×${h} 解码`; } }
+    try { im = await decodePNG(b, w, h); im.source = note; } catch (e) { im = null; }
+  }
+  if (!im) {
+    if (kind && kind.startsWith("GIF")) { const g = parseGif(b); im = { w: g.w, h: g.h, px: gifFrameAt(g, 0), source: "GIF 第 1 帧" }; }
+    else {
+      const bmp = await createImageBitmap(new Blob([b]), { premultiplyAlpha: "none", colorSpaceConversion: "none" });
+      const cv = new OffscreenCanvas(bmp.width, bmp.height), cx = cv.getContext("2d"); cx.drawImage(bmp, 0, 0);
+      im = { w: bmp.width, h: bmp.height, px: cx.getImageData(0, 0, bmp.width, bmp.height).data, source: "浏览器解码" + (kind === "JPG 图片" ? "（JPG 是有损压缩，一般不做 LSB）" : "") };
+    }
+  }
+  im.name = FILE.name; im.len = FILE.bytes.length; IMG = im; return im;
+}
+const PLANES = []; for (const c of ["R", "G", "B", "A"]) for (let k = 7; k >= 0; k--) PLANES.push([c, k]);
+let planeIdx = -1;
+async function drawPlane() {
+  const im = await loadImage(); const cv = $("lcanvas"), z = +$("lzoom").value; cv.width = im.w; cv.height = im.h; cv.style.width = im.w * z + "px";
+  const out = new ImageData(im.w, im.h), d = out.data; const ch = $("lch").value, bit = +$("lbit").value;
+  if (ch === "原图") { d.set(im.px); $("lname").textContent = "原图"; }
+  else { const ci = "RGBA".indexOf(ch); for (let i = 0; i < im.w * im.h; i++) { const v = (im.px[i * 4 + ci] >> bit) & 1 ? 255 : 0; d[i * 4] = d[i * 4 + 1] = d[i * 4 + 2] = v; d[i * 4 + 3] = 255; } $("lname").textContent = { R: "Red", G: "Green", B: "Blue", A: "Alpha" }[ch] + " plane " + bit; }
+  cv.getContext("2d").putImageData(out, 0, 0);
+  $("l-src").textContent = `${im.w} × ${im.h}，${im.source}`;
+}
+function stepPlane(d) { planeIdx = (planeIdx + d + PLANES.length + 1) % (PLANES.length + 1) ; if (planeIdx === PLANES.length) { $("lch").value = "原图"; } else { $("lch").value = PLANES[planeIdx][0]; $("lbit").value = PLANES[planeIdx][1]; } drawPlane(); }
+function buildGrid() { let h = ""; for (const c of ["R", "G", "B", "A"]) { h += `<b>${c}</b>`; for (let k = 7; k >= 0; k--) if (k >= 1) h += `<label><input type="checkbox" class="lb" data-c="${c}" data-k="${k}"> ${k}</label>`; h += `<label><input type="checkbox" class="lb" data-c="${c}" data-k="0" ${c !== "A" ? "checked" : ""}> 0</label>`; } $("lgrid").innerHTML = h.replace(/<b>/g, '<b style="grid-column:1">').replace(/(<\/b>)/g, "$1"); $("lgrid").style.gridTemplateColumns = "40px repeat(8, auto)"; }
+function extract(im, sel, order, bitorder, planeOrder, maxBytes = Infinity) {
+  const chans = planeOrder.split("").filter((c) => sel[c] && sel[c].length).map((c) => [ "RGBA".indexOf(c), bitorder === "msb" ? sel[c].slice().sort((a, b) => b - a) : sel[c].slice().sort((a, b) => a - b) ]);
+  const bitsPer = chans.reduce((s, c) => s + c[1].length, 0); if (!bitsPer) return new Uint8Array(0);
+  const total = Math.min(Math.floor((im.w * im.h * bitsPer) / 8), maxBytes); const out = new Uint8Array(total); let acc = 0, n = 0, o = 0;
+  const visit = (x, y) => { const p = (y * im.w + x) * 4; for (const [ci, bits] of chans) for (const k of bits) { acc = (acc << 1) | ((im.px[p + ci] >> k) & 1); if (++n === 8) { out[o++] = acc; acc = 0; n = 0; if (o >= total) return true; } } return false; };
+  if (order === "row") { for (let y = 0; y < im.h; y++) for (let x = 0; x < im.w; x++) if (visit(x, y)) return out; }
+  else { for (let x = 0; x < im.w; x++) for (let y = 0; y < im.h; y++) if (visit(x, y)) return out; }
+  return out;
+}
+function selection() { const s = {}; document.querySelectorAll(".lb:checked").forEach((x) => (s[x.dataset.c] = s[x.dataset.c] || []).push(+x.dataset.k)); return s; }
+function sniff(b) { for (const [n, s] of SIGS) if (s.every((v, i) => b[i] === v)) return n; return null; }
+async function doExtract() {
+  const im = await loadImage(); const out = extract(im, selection(), $("lorder").value, $("lbitorder").value, $("lplane").value); LASTBIN = out;
+  const m = sniff(out); $("lout").textContent = (m ? `开头是 ${m} 的文件头 → 下载后按对应格式打开\n\n` : "") + dump(out, 0, 512);
+}
+async function autoTry() {
+  const im = await loadImage(); const combos = [];
+  for (const bit of [0, 1]) for (const planes of ["RGB", "BGR", "R", "G", "B", "A", "RGBA"]) for (const order of ["row", "col"]) {
+    const sel = {}; for (const c of planes) sel[c] = [bit];
+    const out = extract(im, sel, order, "msb", planes === "BGR" ? "BGR" : "RGBA", 64);
+    let pr = 0; for (const c of out) if ((c >= 32 && c < 127) || c === 10 || c === 13) pr++;
+    const xy = order === "row" ? "xy" : "yx";
+    combos.push({ name: `${planes} · 第 ${bit} 位 · ${order === "row" ? "按行" : "按列"}` + (bit === 0 ? `（zsteg：b1,${planes.toLowerCase()},lsb,${xy}）` : ""), score: out.length ? pr / out.length : 0, magic: sniff(out), out });
+  }
+  combos.sort((a, b) => (b.magic ? 2 : 0) + b.score - ((a.magic ? 2 : 0) + a.score));
+  $("lauto-out").innerHTML = `<table><tr><th>组合</th><th>可打印比例</th><th>前 48 字节</th></tr>${combos.map((c) => `<tr class="${c.magic || c.score > 0.85 ? "hit" : ""}"><td>${c.name}</td><td>${(c.score * 100).toFixed(0)}%${c.magic ? "，" + c.magic : ""}</td><td class="mono">${esc(Array.from(c.out.slice(0, 48), (x) => (x >= 32 && x < 127 ? String.fromCharCode(x) : ".")).join(""))}</td></tr>`).join("")}</table><div class="note">每个组合都是：在选中的通道里各取一位，按顺序拼成字节（高位在前）。黄色行值得用上面的“提取并预览”细看。</div>`;
+}
+
+// ---------- GIF
+function looksLikeLSD(b, p) { // logical screen descriptor at p, followed by (GCT) then 0x21 or 0x2C
+  if (p + 7 > b.length) return false; const pk = b[p + 4]; const gct = pk & 0x80 ? 3 * (2 << (pk & 7)) : 0; const nx = b[p + 7 + gct];
+  return le16(b, p) > 0 && le16(b, p + 2) > 0 && (nx === 0x21 || nx === 0x2C);
+}
+function fixGifHeader(b) { // returns null when the file does not look like a (headerless) GIF
+  if (b[0] === 0x47 && b[1] === 0x49 && b[2] === 0x46 && b[3] === 0x38) return { bytes: b, fixed: 0 };
+  if (magicAt0(b)) return null;
+  if ((b[0] === 0x39 || b[0] === 0x37) && b[1] === 0x61 && looksLikeLSD(b, 2)) { const o = new Uint8Array(b.length + 4); o.set([0x47, 0x49, 0x46, 0x38]); o.set(b, 4); return { bytes: o, fixed: 4 }; }
+  if (looksLikeLSD(b, 0)) { const o = new Uint8Array(b.length + 6); o.set(bytesOf("GIF89a")); o.set(b, 6); return { bytes: o, fixed: 6 }; }
+  return null;
+}
+function parseGif(b) {
+  if (!(b[0] === 0x47 && b[1] === 0x49 && b[2] === 0x46)) throw new Error("not gif");
+  let p = 6; const w = le16(b, p), h = le16(b, p + 2), pk = b[p + 4], bg = b[p + 5]; p += 7;
+  let gct = null; if (pk & 0x80) { const n = 2 << (pk & 7); gct = b.subarray(p, p + 3 * n); p += 3 * n; }
+  const frames = []; let gce = { delay: 0, trans: -1, disp: 0 }, end = null;
+  while (p < b.length) {
+    const t = b[p++];
+    if (t === 0x21) { const label = b[p++]; if (label === 0xF9) { const q = b[p + 1]; gce = { disp: (q >> 2) & 7, trans: q & 1 ? b[p + 4] : -1, delay: le16(b, p + 2) }; p += b[p] + 1; } while (p < b.length && b[p] !== 0) p += b[p] + 1; p++; }
+    else if (t === 0x2C) {
+      const x = le16(b, p), y = le16(b, p + 2), fw = le16(b, p + 4), fh = le16(b, p + 6), q = b[p + 8]; p += 9;
+      let lct = null; if (q & 0x80) { const n = 2 << (q & 7); lct = b.subarray(p, p + 3 * n); p += 3 * n; }
+      const min = b[p++]; const parts = []; let tot = 0; while (p < b.length && b[p] !== 0) { parts.push(b.subarray(p + 1, p + 1 + b[p])); tot += b[p]; p += b[p] + 1; } p++;
+      const data = new Uint8Array(tot); let o = 0; for (const s of parts) { data.set(s, o); o += s.length; }
+      frames.push({ x, y, w: fw, h: fh, inter: !!(q & 0x40), pal: lct || gct, min, data, ...gce }); gce = { delay: 0, trans: -1, disp: 0 };
+    } else if (t === 0x3B) { end = p; break; } else break;
+  }
+  return { w, h, bg, frames, end: end === null ? p : end };
+}
+function lzw(min, data, n) {
+  const out = new Uint8Array(n), pre = new Int16Array(4096), suf = new Uint8Array(4096), stk = new Uint8Array(4097);
+  const clear = 1 << min, eoi = clear + 1; let size = min + 1, mask = (1 << size) - 1, avail = clear + 2, old = -1, first = 0, datum = 0, bits = 0, pi = 0, op = 0;
+  for (let i = 0; i < clear; i++) { pre[i] = -1; suf[i] = i; }
+  while (op < n) {
+    if (bits < size) { if (pi >= data.length) break; datum |= data[pi++] << bits; bits += 8; continue; }
+    let code = datum & mask; datum >>= size; bits -= size;
+    if (code === clear) { size = min + 1; mask = (1 << size) - 1; avail = clear + 2; old = -1; continue; }
+    if (code === eoi) break;
+    if (old === -1) { out[op++] = suf[code]; old = code; first = code; continue; }
+    const inCode = code; let sp = 0;
+    if (code >= avail) { stk[sp++] = first; code = old; }
+    while (code >= clear) { stk[sp++] = suf[code]; code = pre[code]; }
+    first = suf[code]; stk[sp++] = first;
+    if (avail < 4096) { pre[avail] = old; suf[avail] = first; avail++; if ((avail & mask) === 0 && avail < 4096) { size++; mask += avail; } }
+    old = inCode; while (sp > 0 && op < n) out[op++] = stk[--sp];
+  }
+  return out;
+}
+function* gifIter(g) { // yields the live composed canvas after each frame (copy it if you keep it)
+  const W = g.w, H = g.h, canvas = new Uint8ClampedArray(W * H * 4);
+  for (const f of g.frames) {
+    const saved = f.disp === 3 ? canvas.slice() : null;
+    const idx = lzw(f.min, f.data, f.w * f.h);
+    const rows = []; if (f.inter) { for (const [s, st] of [[0, 8], [4, 8], [2, 4], [1, 2]]) for (let r = s; r < f.h; r += st) rows.push(r); } else for (let r = 0; r < f.h; r++) rows.push(r);
+    for (let i = 0; i < f.h; i++) { const ry = rows[i] + f.y; if (ry >= H) continue; for (let x = 0; x < f.w; x++) { const rx = x + f.x; if (rx >= W) continue; const c = idx[i * f.w + x]; if (c === f.trans || !f.pal) continue; const o = (ry * W + rx) * 4; canvas[o] = f.pal[c * 3]; canvas[o + 1] = f.pal[c * 3 + 1]; canvas[o + 2] = f.pal[c * 3 + 2]; canvas[o + 3] = 255; } }
+    yield canvas;
+    if (f.disp === 2) { for (let y = f.y; y < Math.min(H, f.y + f.h); y++) canvas.fill(0, (y * W + f.x) * 4, (y * W + Math.min(W, f.x + f.w)) * 4); }
+    else if (saved) canvas.set(saved);
+  }
+}
+function gifFrameAt(g, idx) { let i = 0; for (const c of gifIter(g)) { if (i++ === idx) return c.slice(); } return null; }
+let gidx = 0;
+function analyzeGif() {
+  const raw = FILE.bytes; const fx = fixGifHeader(raw); let g;
+  if (!fx) { $("g-info").textContent = "当前文件不是 GIF。"; GIF = null; return; }
+  try { g = parseGif(fx.bytes); } catch (e) { $("g-info").textContent = "当前文件不是 GIF，或者结构已损坏。"; GIF = null; return; }
+  if (!g.frames.length) { $("g-info").textContent = "没有解析到任何帧。"; GIF = null; return; }
+  GIF = g; gidx = 0;
+  const ds = g.frames.map((f) => f.delay); const cnt = {}; ds.forEach((d) => (cnt[d] = (cnt[d] || 0) + 1));
+  $("g-info").innerHTML = (fx.fixed ? `<div class="bad">文件开头缺了 ${fx.fixed} 个字节，已自动补上 ${fx.fixed === 4 ? "47 49 46 38" : "47 49 46 38 39 61"} 再解析。 <button class="act" id="gfixdl">下载补好头的 GIF</button></div>` : "") + `<div>逻辑屏幕 ${g.w} × ${g.h}，共 <b>${g.frames.length}</b> 帧</div>`;
+  if ($("gfixdl")) $("gfixdl").onclick = () => download(fx.bytes, FILE.name.replace(/\.gif$/i, "") + "_fixed.gif");
+  $("g-delays").innerHTML = `<div>每帧延时（单位 1/100 秒，与 identify -format "%T" 相同）：</div><pre>${ds.join(" ")}</pre><div>不同延时出现的次数：${Object.entries(cnt).map(([d, c]) => `<b>${d}</b>×${c}`).join("，")}</div>`;
+  const keys = Object.keys(cnt).sort((a, b) => cnt[b] - cnt[a]); const opts = keys.map((k) => `<option>${k}</option>`).join("");
+  $("gone").innerHTML = opts; $("gzero").innerHTML = opts;
+  if (keys.length >= 2) { const [a, b] = keys.slice(0, 2).map(Number).sort((x, y) => x - y); $("gone").value = a; $("gzero").value = b; }
+  drawFrame();
+}
+function drawFrame() {
+  if (!GIF) return; const n = GIF.frames.length; gidx = Math.max(0, Math.min(n - 1, gidx)); const cv = $("gcanvas"), z = +$("gzoom").value;
+  cv.width = GIF.w; cv.height = GIF.h; cv.style.width = GIF.w * z + "px"; cv.getContext("2d").putImageData(new ImageData(gifFrameAt(GIF, gidx), GIF.w, GIF.h), 0, 0);
+  $("gidx").value = gidx + 1; $("gdelay").textContent = `/ ${n}，延时 ${GIF.frames[gidx].delay}（1/100 秒）`;
+}
+function montage(horizontal) {
+  if (!GIF) return; const n = GIF.frames.length, W = GIF.w, H = GIF.h; const cw = horizontal ? W * n : W, chh = horizontal ? H : H * n;
+  if (cw > 32000 || chh > 32000 || cw * chh > 2.5e8) { $("gmont-note").textContent = `拼出来会是 ${cw}×${chh}，太大了，浏览器画不下。这种题通常要看帧延时或单独看某几帧。`; return; }
+  const cv = $("gmont"); cv.width = cw; cv.height = chh; const cx = cv.getContext("2d"); let i = 0;
+  for (const f of gifIter(GIF)) { cx.putImageData(new ImageData(f, W, H), horizontal ? i * W : 0, horizontal ? 0 : i * H); i++; }
+  cv.style.display = "block"; cv.style.maxHeight = "70vh"; $("gmont-note").textContent = `已拼接 ${n} 帧，结果 ${cw}×${chh}。`;
+}
+function delayBits() {
+  if (!GIF) return; const one = +$("gone").value, zero = +$("gzero").value; let bits = "";
+  for (const f of GIF.frames) { if (f.delay === one) bits += "1"; else if (f.delay === zero) bits += "0"; }
+  let txt = ""; for (let i = 0; i + 8 <= bits.length; i += 8) { const c = parseInt(bits.slice(i, i + 8), 2); txt += c >= 32 && c < 127 ? String.fromCharCode(c) : "."; }
+  $("gbitout").textContent = `二进制（${bits.length} 位）：\n${bits.match(/.{1,64}/g).join("\n")}\n\n每 8 位转 ASCII：\n${txt}\n\n如果是乱码，交换 0 和 1 再试。`;
+}
+
+// ---------- 数字画图
+let DRAW = null;   // {mode: "bits"|"rgb"|"gray"|"xy", n, vals}
+function factorPairs(n) { const r = []; for (let w = 2; w <= n / 2; w++) if (n % w === 0) r.push([w, n / w]); return r; }
+function parseDrawText(t) {
+  const compact = t.replace(/[\s,]/g, "");
+  if (compact.length && /^[01]+$/.test(compact)) return { mode: "bits", n: compact.length, vals: compact };
+  const lines = t.split(/\r?\n/).map((l) => (l.match(/-?\d+/g) || []).map(Number)).filter((a) => a.length);
+  if (!lines.length) return null;
+  const cnt = {}; for (const a of lines) cnt[a.length] = (cnt[a.length] || 0) + 1;
+  const k = +Object.keys(cnt).sort((a, b) => cnt[b] - cnt[a])[0];
+  const rows = lines.filter((a) => a.length === k);
+  if (k === 2) return { mode: "xy", n: rows.length, vals: rows, skipped: lines.length - rows.length };
+  if ((k === 3 || k === 4) && rows.every((a) => a.every((v) => v >= 0 && v <= 255))) return { mode: "rgb", n: rows.length, vals: rows, skipped: lines.length - rows.length };
+  if (k === 1 && rows.every((a) => a[0] >= 0 && a[0] <= 255)) return { mode: "gray", n: rows.length, vals: rows.map((a) => a[0]), skipped: lines.length - rows.length };
+  return null;
+}
+function showDrawInfo() {
+  const d = DRAW;
+  if (!d) { $("dinfo").innerHTML = `<span class="bad">没认出格式。</span>支持：只有 0 和 1 的一串字符；每行 3 个 0–255 的数（RGB）；每行 1 个数（灰度）；每行 2 个数（坐标）。`; $("dfac").innerHTML = ""; return; }
+  const name = { bits: "0/1 比特串", rgb: "每行一个像素的 RGB 值", gray: "每行一个灰度值", xy: "坐标点（每行 x、y）" }[d.mode];
+  let html = `识别为 <b>${name}</b>，共 <b>${d.n}</b> ${d.mode === "bits" ? "位" : d.mode === "xy" ? "个点" : "个像素"}` + (d.skipped ? `（另有 ${d.skipped} 行格式不同，已跳过）` : "") + "。";
+  $("dbitopt").style.display = d.mode === "bits" ? "" : "none";
+  if (d.mode === "xy") {
+    let mx = 0, my = 0; for (const [x, y] of d.vals) { mx = Math.max(mx, x); my = Math.max(my, y); }
+    html += ` x 最大 ${mx}，y 最大 ${my}：画布取 ${mx + 1} × ${my + 1}，宽高不用猜。`; $("dw").value = mx + 1; $("dfac").innerHTML = "";
+  } else {
+    const pairs = factorPairs(d.n), root = Math.sqrt(d.n);
+    if (!pairs.length) { html += ` <span class="bad">${d.n} 是质数，凑不成矩形：检查是不是多了或少了几个数据。</span>`; $("dfac").innerHTML = ""; }
+    else {
+      html += ` ${Number.isInteger(root) ? `<span class="ok">${d.n} = ${root} × ${root}，正好是正方形（二维码常见）</span>` : "宽 × 高 的候选见下方，点一下就按它画："}`;
+      $("dfac").innerHTML = '<span class="note">候选宽 × 高：</span>' + pairs.map(([w, h]) => `<button class="act dfw" data-w="${w}">${w} × ${h}</button>`).join("");
+      document.querySelectorAll(".dfw").forEach((x) => (x.onclick = () => { $("dw").value = x.dataset.w; drawData(); }));
+      let best = pairs[0][0]; for (const [w] of pairs) if (Math.abs(w - root) < Math.abs(best - root)) best = w; $("dw").value = best;
+    }
+  }
+  $("dinfo").innerHTML = html;
+}
+function drawData() {
+  const d = DRAW; if (!d) return;
+  const z = +$("dzoom").value, cv = $("dcanvas");
+  let w, h, img;
+  if (d.mode === "xy") {
+    let mx = 0, my = 0; for (const [x, y] of d.vals) { mx = Math.max(mx, x); my = Math.max(my, y); }
+    w = mx + 1; h = my + 1; img = new ImageData(w, h); img.data.fill(255);
+    for (const [x, y] of d.vals) if (x >= 0 && y >= 0) { const p = (y * w + x) * 4; img.data[p] = img.data[p + 1] = img.data[p + 2] = 0; }
+  } else {
+    w = Math.max(1, +$("dw").value || 1); h = Math.ceil(d.n / w); img = new ImageData(w, h); img.data.fill(255);
+    const col = $("dorder").value === "col", oneBlack = $("done").value === "black";
+    for (let i = 0; i < d.n; i++) {
+      const x = col ? Math.floor(i / h) : i % w, y = col ? i % h : Math.floor(i / w); if (x >= w) break;
+      const p = (y * w + x) * 4; let r, g, b;
+      if (d.mode === "bits") { const one = d.vals[i] === "1"; r = g = b = one === oneBlack ? 0 : 255; }
+      else if (d.mode === "rgb") [r, g, b] = d.vals[i];
+      else r = g = b = d.vals[i];
+      img.data[p] = r; img.data[p + 1] = g; img.data[p + 2] = b; img.data[p + 3] = 255;
+    }
+  }
+  cv.width = w; cv.height = h; cv.style.width = w * z + "px"; cv.getContext("2d").putImageData(img, 0, 0);
+  $("dh").textContent = h;
+  $("dnote").textContent = d.mode === "xy" ? `已画 ${d.n} 个点。` : `${w} × ${h}，${$("dorder").value === "col" ? "按列" : "按行"}填色。` + (d.n % w ? `（${d.n} 不能被 ${w} 整除，最后一${$("dorder").value === "col" ? "列" : "行"}没填满）` : "") + "　看到斜条纹 → 宽度或填色顺序不对；字是竖着的或镜像 → 宽高对调再试。候选不多，挨个试。";
+}
+
+// ---------- 双图运算
+const COMB = { a: null, b: null };
+async function decodeAny(b) {
+  const kind = magicAt0(b);
+  if (kind === "PNG 图片") { try { return await decodePNG(b, be32(b, 16), be32(b, 20)); } catch (e) { } }
+  if (kind && kind.startsWith("GIF")) { const g = parseGif(b); return { w: g.w, h: g.h, px: gifFrameAt(g, 0) }; }
+  const bmp = await createImageBitmap(new Blob([b]), { premultiplyAlpha: "none", colorSpaceConversion: "none" });
+  const cv = new OffscreenCanvas(bmp.width, bmp.height), cx = cv.getContext("2d"); cx.drawImage(bmp, 0, 0);
+  return { w: bmp.width, h: bmp.height, px: cx.getImageData(0, 0, bmp.width, bmp.height).data };
+}
+function imageEnd(b) {
+  const kind = magicAt0(b);
+  if (kind === "PNG 图片") return pngChunks(b).end;
+  if (kind === "JPG 图片") return jpgEnd(b);
+  if (kind === "BMP 图片") return le32(b, 2);
+  if (kind && kind.startsWith("GIF")) { try { return parseGif(b).end; } catch (e) { return null; } }
+  return null;
+}
+async function setComb(slot, bytes, label) {
+  try { const im = await decodeAny(bytes); im.label = label; COMB[slot] = im; }
+  catch (e) { COMB[slot] = null; alert(`图 ${slot.toUpperCase()} 解码失败：` + e.message); }
+  showCombInfo();
+}
+function showCombInfo() {
+  const f = (s) => (COMB[s] ? `${COMB[s].label}（${COMB[s].w} × ${COMB[s].h}）` : "未选择");
+  let html = `图 A：${f("a")}<br>图 B：${f("b")}`;
+  if (COMB.a && COMB.b && (COMB.a.w !== COMB.b.w || COMB.a.h !== COMB.b.h)) html += `<br><span class="bad">两张图尺寸不同，只计算重叠的左上部分。</span>`;
+  $("cinfo").innerHTML = html;
+}
+async function splitTail() {
+  if (!FILE) { alert("先在页面最上方载入文件。"); return; }
+  const b = FILE.bytes, end = imageEnd(b);
+  if (end === null || end >= b.length) { $("cinfo").innerHTML = `<span class="bad">没有找到“第一张图结束之后还有数据”的情况。</span>`; return; }
+  const rest = b.slice(end); let k = -1, kind = null;
+  for (let i = 0; i < Math.min(rest.length, 4096) && k < 0; i++) { const n = magicAt0(rest.subarray(i, i + 16)); if (n && /PNG|JPG|BMP|GIF/.test(n)) { k = i; kind = n; } }
+  if (k < 0) { $("cinfo").innerHTML = `<span class="bad">第一张图在 0x${hx(end, 6)} 结束，但后面的数据不是图片。</span>`; return; }
+  await setComb("a", b.slice(0, end), `${FILE.name} 的前 ${end} 字节（${magicAt0(b)}）`);
+  await setComb("b", rest.slice(k), `从偏移 0x${hx(end + k, 6)} 开始的 ${kind}`);
+}
+function combine() {
+  const A = COMB.a, B = COMB.b; if (!A || !B) { alert("先选好图 A 和图 B。"); return; }
+  const w = Math.min(A.w, B.w), h = Math.min(A.h, B.h), op = $("cop").value, view = $("cview").value, thr = +$("cthr").value;
+  const out = new ImageData(w, h), d = out.data; let diff = 0;
+  const f = { sub: (a, b) => (a - b) & 255, subr: (a, b) => (b - a) & 255, xor: (a, b) => a ^ b, absdiff: (a, b) => Math.abs(a - b), add: (a, b) => (a + b) & 255, and: (a, b) => a & b, or: (a, b) => a | b }[op];
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+    const pa = (y * A.w + x) * 4, pb = (y * B.w + x) * 4, p = (y * w + x) * 4;
+    const c = [f(A.px[pa], B.px[pb]), f(A.px[pa + 1], B.px[pb + 1]), f(A.px[pa + 2], B.px[pb + 2])];
+    if (A.px[pa] !== B.px[pb] || A.px[pa + 1] !== B.px[pb + 1] || A.px[pa + 2] !== B.px[pb + 2]) diff++;
+    if (view === "rgb") { d[p] = c[0]; d[p + 1] = c[1]; d[p + 2] = c[2]; }
+    else if (view === "thr") { const v = Math.max(c[0], c[1], c[2]) > thr ? 0 : 255; d[p] = d[p + 1] = d[p + 2] = v; }
+    else { const v = c["rgb".indexOf(view)]; d[p] = d[p + 1] = d[p + 2] = v; }
+    d[p + 3] = 255;
+  }
+  const cv = $("ccanvas"), z = +$("czoom").value; cv.width = w; cv.height = h; cv.style.width = w * z + "px"; cv.getContext("2d").putImageData(out, 0, 0);
+  $("cnote").textContent = `${w} × ${h}；两图颜色不完全相同的像素有 ${diff} 个（${(100 * diff / (w * h)).toFixed(1)}%）。JPG 有损压缩会带来大片轻微差异，图案要看“差得多”的地方。`;
+}
+
+// ---------- wiring
+async function loadFile(f) {
+  const buf = new Uint8Array(await f.arrayBuffer()); FILE = { name: f.name, bytes: buf }; IMG = null; GIF = null; planeIdx = -1;
+  $("summary").innerHTML = `已载入 <b>${esc(f.name)}</b>，${buf.length} 字节。`;
+  analyzeFile(); analyzePNG(); analyzeGif();
+  $("lcanvas").width = 0; $("lout").textContent = "（结果）"; $("lauto-out").innerHTML = ""; $("pcanvas").style.display = "none"; $("gmont").style.display = "none";
+  const kind = magicAt0(buf) || "";
+  if (/PNG|JPG|GIF|BMP/.test(kind)) drawPlane().catch((e) => ($("l-src").textContent = "图片解码失败：" + e.message));
+}
+$("file").onchange = (e) => e.target.files[0] && loadFile(e.target.files[0]);
+const drop = $("drop");
+drop.ondragover = (e) => { e.preventDefault(); drop.classList.add("over"); };
+drop.ondragleave = () => drop.classList.remove("over");
+drop.ondrop = (e) => { e.preventDefault(); drop.classList.remove("over"); if (e.dataTransfer.files[0]) loadFile(e.dataTransfer.files[0]); };
+document.querySelectorAll("#tabs button").forEach((bt) => (bt.onclick = () => { document.querySelectorAll("#tabs button").forEach((x) => x.classList.toggle("on", x === bt)); document.querySelectorAll(".tab").forEach((t) => t.classList.toggle("on", t.id === "t-" + bt.dataset.t)); }));
+$("qgo").onclick = search; document.querySelectorAll(".qk").forEach((x) => (x.onclick = () => { $("q").value = x.textContent; search(); }));
+$("hgo").onclick = () => FILE && showHex(parseInt($("hoff").value, 16) || 0);
+$("hend").onclick = () => FILE && showHex(Math.max(0, FILE.bytes.length - 256));
+$("strbtn").onclick = () => FILE && strings();
+$("pprev").onclick = () => FILE && previewPNG();
+$("pdl").onclick = () => FILE && download(patchedPNG(FILE.bytes, +$("pw").value, +$("ph").value), FILE.name.replace(/\.png$/i, "") + `_${$("pw").value}x${$("ph").value}.png`);
+$("lprev").onclick = () => FILE && stepPlane(-1); $("lnext").onclick = () => FILE && stepPlane(1);
+["lch", "lbit", "lzoom"].forEach((id) => ($(id).onchange = () => FILE && drawPlane()));
+$("lgo").onclick = () => FILE && doExtract(); $("ldl").onclick = () => LASTBIN && download(LASTBIN, FILE.name + ".lsb.bin");
+$("lauto").onclick = () => FILE && autoTry();
+$("gprev").onclick = () => { gidx--; drawFrame(); }; $("gnext").onclick = () => { gidx++; drawFrame(); };
+$("gidx").onchange = () => { gidx = +$("gidx").value - 1; drawFrame(); }; $("gzoom").onchange = drawFrame;
+$("gh").onclick = () => montage(true); $("gv").onclick = () => montage(false);
+$("gdlm").onclick = () => { const cv = $("gmont"); if (cv.width) cv.toBlob((bl) => download(bl, (FILE ? FILE.name : "gif") + "_montage.png")); };
+$("gbits").onclick = delayBits;
+$("dfile").onclick = () => { if (!FILE) { alert("先在页面最上方载入文件。"); return; } const t = new TextDecoder("utf-8").decode(FILE.bytes); $("dtext").value = t.length > 20000 ? "" : t; DRAW = parseDrawText(t); showDrawInfo(); if (DRAW) drawData(); };
+$("dparse").onclick = () => { DRAW = parseDrawText($("dtext").value); showDrawInfo(); if (DRAW) drawData(); };
+$("ddraw").onclick = drawData; ["dorder", "done", "dzoom"].forEach((id) => ($(id).onchange = drawData)); $("dw").onchange = drawData;
+$("ddl").onclick = () => { const cv = $("dcanvas"); if (cv.width) cv.toBlob((bl) => download(bl, "draw_" + cv.width + "x" + cv.height + ".png")); };
+$("ca").onchange = async (e) => { const f = e.target.files[0]; if (f) await setComb("a", new Uint8Array(await f.arrayBuffer()), f.name); };
+$("cb").onchange = async (e) => { const f = e.target.files[0]; if (f) await setComb("b", new Uint8Array(await f.arrayBuffer()), f.name); };
+$("csplit").onclick = splitTail; $("cgo").onclick = combine; ["cop", "cview", "czoom"].forEach((id) => ($(id).onchange = () => COMB.a && COMB.b && combine())); $("cthr").onchange = () => COMB.a && COMB.b && combine();
+$("cdl").onclick = () => { const cv = $("ccanvas"); if (cv.width) cv.toBlob((bl) => download(bl, "combine_" + $("cop").value + ".png")); };
+buildGrid();
+</script>
+</body>
+</html>
